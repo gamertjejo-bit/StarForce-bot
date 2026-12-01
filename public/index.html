@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10131c">
+  <title>StarForce Dashboard</title>
+  <style>
+    :root { color-scheme: dark; --bg:#10131c; --panel:#191e2b; --panel2:#202738; --text:#f4f6fb; --muted:#a6afc3; --accent:#7c8cff; --line:#30384b; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:radial-gradient(ellipse at 80% 0,#222b50 0,transparent 36%),var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif; }
+    header { display:flex; align-items:center; justify-content:space-between; padding:20px max(24px,calc((100vw - 1060px)/2)); border-bottom:1px solid var(--line); background:#10131ccc; }
+    .brand { display:flex; align-items:center; gap:12px; font-size:19px; font-weight:750; letter-spacing:.2px; }
+    .logo { display:grid; place-items:center; width:38px; height:38px; border-radius:12px; background:linear-gradient(135deg,#9c7cff,#536dff); }
+    main { width:min(1060px,calc(100% - 32px)); margin:42px auto; }
+    .intro { margin-bottom:28px; } h1 { margin:0 0 7px; font-size:clamp(28px,5vw,38px); letter-spacing:-1px; } .intro p,.muted { color:var(--muted); margin:0; }
+    .layout { display:grid; grid-template-columns:260px 1fr; gap:20px; align-items:start; }
+    .card { padding:22px; background:linear-gradient(160deg,#1c2231,#171c28); border:1px solid var(--line); border-radius:18px; box-shadow:0 16px 50px #0002; }
+    .guild-card h2,.form-card h2 { margin:0 0 16px; font-size:17px; }
+    label { display:block; margin:17px 0 7px; color:#dce1ed; font-size:13px; font-weight:650; }
+    input,select,textarea { width:100%; padding:11px 12px; color:var(--text); background:#111622; border:1px solid #394258; border-radius:9px; font:inherit; }
+    select { cursor:pointer; } textarea { min-height:120px; resize:vertical; }
+    input:focus,select:focus,textarea:focus { outline:2px solid #7c8cff88; border-color:var(--accent); }
+    .hint { margin:6px 0 0; color:var(--muted); font-size:12px; }
+    .toggle-row { display:flex; justify-content:space-between; align-items:center; padding:14px 0; border-bottom:1px solid var(--line); }
+    .toggle-row label { margin:0; font-size:14px; } .toggle { width:44px; height:24px; accent-color:var(--accent); cursor:pointer; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    .actions { display:flex; gap:10px; align-items:center; margin-top:22px; }
+    button,.button { padding:10px 15px; border:0; border-radius:9px; background:var(--accent); color:#fff; font:700 14px system-ui; cursor:pointer; text-decoration:none; }
+    button.secondary { background:#30384b; } button:hover,.button:hover { filter:brightness(1.12); }
+    #status { color:#b5c3ff; font-size:13px; } .error { color:#ff9b9b!important; }
+    .hidden { display:none!important; } .signin { text-align:center; padding:72px 20px; } .signin p { color:var(--muted); margin:6px 0 24px; }
+    .user { color:var(--muted); font-size:13px; } .placeholder { color:var(--muted); text-align:center; padding:36px 12px; }
+    @media(max-width:720px) { header { padding:16px; } main { margin:28px auto; } .layout { grid-template-columns:1fr; } .row { grid-template-columns:1fr; gap:0; } .card { padding:18px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="logo">✦</span> StarForce <span class="muted">Dashboard</span></div>
+    <div><span id="user" class="user"></span> <button id="logout" class="secondary hidden" type="button">Sign out</button></div>
+  </header>
+  <main>
+    <section class="intro"><h1>Server control center</h1><p>Customize welcome messages and make your server feel like home.</p></section>
+    <section id="signin" class="card signin hidden"><h2>Sign in to manage your server</h2><p>Only server owners and members with Manage Server permissions can edit settings.</p><a class="button" href="/auth/login">Continue with Discord</a></section>
+    <section id="app" class="layout hidden">
+      <aside class="card guild-card"><h2>Your servers</h2><select id="guild"><option value="">Loading servers…</option></select><p class="hint">The bot must already be in the server.</p></aside>
+      <form id="settings" class="card form-card">
+        <h2>Welcome message</h2>
+        <p class="muted">Set the channel, message, color, and optional invite link for new members.</p>
+        <div class="toggle-row"><label for="enabled">Enable welcome messages</label><input id="enabled" class="toggle" type="checkbox"></div>
+        <label for="channel">Welcome channel</label><select id="channel"><option value="">Choose a text channel</option></select>
+        <label for="message">Message</label><textarea id="message" maxlength="1000" required></textarea>
+        <p class="hint">Available placeholders: <code>{user}</code>, <code>{server}</code>, <code>{memberCount}</code>. Maximum 1000 characters.</p>
+        <div class="row">
+          <div><label for="color">Embed color</label><input id="color" type="color" value="#5865f2"></div>
+          <div><label for="invite">Community invite (optional)</label><input id="invite" type="url" placeholder="https://discord.gg/your-invite"></div>
+        </div>
+        <div class="actions"><button type="submit">Save changes</button><button id="reset" class="secondary" type="button">Reset defaults</button><span id="status" role="status"></span></div>
+      </form>
+    </section>
+    <section id="empty" class="card placeholder hidden">No servers found where you have Manage Server permission and StarForce is installed.</section>
+  </main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let selectedGuild = new URLSearchParams(location.search).get("guild") || "";
+  const defaultMessage = "Welcome {user} to **{server}**! You are member **#{memberCount}**. 🎉";
+  async function api(url, options = {}) {
+    const response = await fetch(url, { credentials: "same-origin", ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) } });
+    const data = response.status === 204 ? null : await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.error || "Something went wrong.");
+    return data;
+  }
+  function showStatus(text, isError = false) { $("status").textContent = text; $("status").classList.toggle("error", isError); }
+  async function loadSettings() {
+    const guildId = $("guild").value;
+    if (!guildId) return;
+    selectedGuild = guildId;
+    history.replaceState(null, "", `/?guild=${encodeURIComponent(guildId)}`);
+    showStatus("Loading…");
+    const [settings, channels] = await Promise.all([
+      api(`/api/guilds/${guildId}/settings`), api(`/api/guilds/${guildId}/channels`)
+    ]);
+    const channelSelect = $("channel");
+    channelSelect.replaceChildren(new Option("Choose a text channel", ""));
+    for (const channel of channels) channelSelect.add(new Option(`# ${channel.name}`, channel.id));
+    $("enabled").checked = settings.welcomeEnabled;
+    channelSelect.value = settings.welcomeChannelId || "";
+    $("message").value = settings.welcomeMessage || defaultMessage;
+    $("color").value = settings.embedColor || "#5865f2";
+    $("invite").value = settings.inviteLink || "";
+    showStatus("");
+  }
+  async function start() {
+    try {
+      const { user } = await api("/api/me");
+      if (!user) { $("signin").classList.remove("hidden"); return; }
+      $("user").textContent = `Signed in as ${user.username}`;
+      $("logout").classList.remove("hidden");
+      const guilds = await api("/api/guilds");
+      if (!guilds.length) { $("empty").classList.remove("hidden"); return; }
+      const select = $("guild");
+      select.replaceChildren();
+      for (const guild of guilds) select.add(new Option(guild.name, guild.id));
+      $("app").classList.remove("hidden");
+      select.value = guilds.some((guild) => guild.id === selectedGuild) ? selectedGuild : guilds[0].id;
+      await loadSettings();
+    } catch (error) {
+      $("signin").classList.remove("hidden");
+      showStatus(error.message, true);
+    }
+  }
+  $("guild").addEventListener("change", () => loadSettings().catch((error) => showStatus(error.message, true)));
+  $("settings").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    showStatus("Saving…");
+    try {
+      await api(`/api/guilds/${$("guild").value}/settings`, {
+        method: "PUT",
+        body: JSON.stringify({
+          welcomeEnabled: $("enabled").checked,
+          welcomeChannelId: $("channel").value,
+          welcomeMessage: $("message").value,
+          embedColor: $("color").value,
+          inviteLink: $("invite").value,
+        }),
+      });
+      showStatus("Saved successfully.");
+    } catch (error) { showStatus(error.message, true); }
+  });
+  $("reset").addEventListener("click", () => {
+    $("enabled").checked = false;
+    $("channel").value = "";
+    $("message").value = defaultMessage;
+    $("color").value = "#5865f2";
+    $("invite").value = "";
+    showStatus("Defaults loaded. Save to apply them.");
+  });
+  $("logout").addEventListener("click", async () => { await api("/auth/logout", { method: "POST" }); location.reload(); });
+  start();
+</script>
+</body>
+</html>
